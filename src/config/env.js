@@ -60,6 +60,8 @@ export const SESSION_COOKIE_NAME = env.nodeEnv === "production" ? "__Host-financ
 export const SESSION_COOKIE_OPTIONS = Object.freeze({
   httpOnly: true,
   secure: env.nodeEnv === "production",
-  sameSite: "strict",
+  // The deployed frontend (Vercel/localhost) and API (Render) are cross-site.
+  // SameSite=None requires Secure, which is enabled above in production.
+  sameSite: env.nodeEnv === "production" ? "none" : "strict",
   path: "/",
 })
