@@ -16,7 +16,7 @@ const startServer = async () => {
 
         // await conectRedis();
 
-        server = app.listen(PORT, () => {
+        server = app.listen(PORT, "0.0.0.0", () => {
             // console.log(`Server is running on port ${PORT}`)
             logger.info(
                 { port: env.port },
@@ -60,11 +60,11 @@ const gracefulShutdown = async (signal) => {
             // await disconnectRedis(); 
             await disconnectDatabase();
             console.log("HTTP server closed");
-            process.exit(0);
+            process.exit(process.exitCode || 0);
         });
     } else {
         await disconnectDatabase()
-        process.exit(0);
+        process.exit(process.exitCode || 0);
     }
 }
 

@@ -20,6 +20,11 @@ import dashboardRoutes from "./routes/dashboard.routes.js";
 
 const app = express();
 
+// Trust Render reverse proxy
+if (env.nodeEnv === "production") {
+    app.set("trust proxy", 1);
+}
+
 // Disable Express identification header
 app.disable("x-powered-by")
 
