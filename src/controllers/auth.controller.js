@@ -73,7 +73,7 @@ export const loginAdmin = async (req, res, next) => {
 
         res.cookie(SESSION_COOKIE_NAME, accessToken, {
             ...SESSION_COOKIE_OPTIONS,
-            expiresAt: expiresAt
+            expires: expiresAt
         })
         const data = {
             admin: {

@@ -8,7 +8,7 @@ const globalRateLimiter = rateLimit({
     standardHeaders:"draft-7",
     legacyHeaders: false,
 
-    skip: (req) => req.path === "api/v1/path" && req.method === "GET",
+    skip: (req) => req.path === "api/v1/health" && req.method === "GET",
 
     handler: (req, res) => {
         req.log?.warn(
