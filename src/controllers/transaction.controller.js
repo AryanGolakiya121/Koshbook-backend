@@ -539,23 +539,31 @@ export const unlockTransaction = async(req, res, next) => {
 
 export const updateTransactionMatch = async(req, res, next) => {
   try {
-    const { transactionId, isMatched } = req.body;
+    const { transactionIds, isMatched } = req.body;
 
-    if (!transactionId) {
-      throw new ApiError(HTTP_STATUS.BAD_REQUEST, "Transaction id is required");
+    // Validate transaction IDs
+    if (!Array.isArray(transactionIds) || transactionIds.length === 0) {
+      throw new ApiError(HTTP_STATUS.BAD_REQUEST, "At least one transaction ID is required");
     }
     
-    if(!mongoose.Types.ObjectId.isValid(transactionId)) {
-      throw new ApiError(HTTP_STATUS.BAD_REQUEST, "Transaction id is not valid");
-    }
 
-    if (isMatched === undefined) {
+    if (typeof isMatched !== "boolean") {
       throw new ApiError(HTTP_STATUS.BAD_REQUEST, "isMatched must be in boolean (true/false)");
     }
 
-    const tranaction = await Transaction.findOneAndUpdate(
+    // Validate ObjectIds
+    const inValidIds = transactionIds.filter((id) => typeof id !== "string" || !mongoose.Types.ObjectId.isValid(id));
+
+    if (inValidIds.length > 0) {
+      throw new ApiError(HTTP_STATUS.BAD_REQUEST, "One or more transaction IDs are invalid");
+    }
+
+    // Remove duplicate IDs
+    const uniqueIds = [...new Set(transactionIds)]
+
+    const transaction = await Transaction.updateMany(
       {
-        _id: transactionId,
+        _id: { $in: uniqueIds },
         isLocked: false,
         isDeleted: false
       },
@@ -564,8 +572,15 @@ export const updateTransactionMatch = async(req, res, next) => {
       },
     );
 
-    if (!tranaction) {
+    if (transaction.matchedCount === 0) {
       throw new ApiError(HTTP_STATUS.CONFLICT, "Transaction not found, deleted or locked");
+    }
+
+    const data = {
+      requestedCount: uniqueIds.length,
+      matchedCount: transaction.matchedCount,
+      modifiedCount: transaction.modifiedCount,
+      skippedCount: uniqueIds.length - transaction.matchedCount
     }
 
     return ApiResponse(res, HTTP_STATUS.OK, "Transaction matching status updated successfully",)
