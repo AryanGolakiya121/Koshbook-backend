@@ -230,25 +230,6 @@ export const getAllTransaction = async(req, res, next) => {
       }
     }
 
-    // if (fromDate !== undefined || toDate !== undefined) {
-    //   filter.date = {};
-
-    //   if (fromDate) {
-    //     filter.date.$gte = new Date(`${fromDate}T00:00:00.000Z`)
-    //     // filter.date.$gte = new Date(`${fromDate}`).toISOString()
-    //   }
-    //   if (toDate) {
-    //     const endDate = new Date(`${toDate}T00:00:00.000Z`);
-
-    //     // Include the entire selected end date
-    //     endDate.setUTCDate(endDate.getUTCDate() + 1);
-
-    //     filter.date.$lte = endDate;
-    //   }
-    //   // if (toDate) filter.date.$lte = toDate;
-      
-    // }
-
     const hasDateRange = Boolean(fromDate || toDate);
     if (hasDateRange) {
       filter.date = {
@@ -267,7 +248,7 @@ export const getAllTransaction = async(req, res, next) => {
     }
     // sorting
     const sortField = sortBy || "createdAt";
-    const sortDirection = sortOrder === "asc" ? 1 : -1;
+    const sortDirection = (sortOrder || "desc") === "asc" ? 1 : -1;
 
     const zero = mongoose.Types.Decimal128.fromString("0");
 
