@@ -10,6 +10,9 @@ import { comparePassword } from "../utils/helper.js";
 import Bank from "../models/bank.model.js";
 import { TransactionType } from "../utils/enum.js";
 
+const escapeRegex = (value) => {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+};
 
 export const addTransaction = async(req, res, next) => {
   try {
@@ -188,18 +191,18 @@ export const getAllTransaction = async(req, res, next) => {
     const pageSize = Number(limit) || 10;
 
     const skip = (currentPage - 1) * pageSize;
-    
-    if (search) {
 
-      // const regex = new RegExp(escapeRegex(search), "i")
+    if (search?.trim()) {
+      const searchValue = escapeRegex(search.trim());
+
+      const regex = new RegExp(searchValue, "i");
 
       filter.$or = [
-        { party: { $regex: search, $options: "i" } },
-        // { bankId: { $regex: search, $options: "i" } },
-        { bankId: new mongoose.Types.ObjectId(search)},
-        { firm: { $regex: search, $options: "i" } },
-      ]
+        { party: regex },
+        { "bank.name": regex },
+      ];
     }
+
     if (party) filter.party = { $regex: party, $options: "i" }
 
     if (bank) {
@@ -219,9 +222,7 @@ export const getAllTransaction = async(req, res, next) => {
 
     if (minAmount !== undefined || maxAmount !== undefined) {
       filter.amount = {};
-      // if (minAmount !== undefined) filter.amount.$gte = minAmount;
-      // if (maxAmount !== undefined) filter.amount.$lte = maxAmount;
-
+ 
       if (minAmount !== undefined) {
         filter.amount.$gte = mongoose.Types.Decimal128.fromString(minAmount);
       }
@@ -248,11 +249,25 @@ export const getAllTransaction = async(req, res, next) => {
     }
     // sorting
     const sortField = sortBy || "createdAt";
-    const sortDirection = (sortOrder || "desc") === "asc" ? 1 : -1;
+    const sortDirection = (sortOrder || "desc").toLowerCase() === "asc" ? 1 : -1;
 
     const zero = mongoose.Types.Decimal128.fromString("0");
 
     const [result] = await Transaction.aggregate([
+      {
+        $lookup: {
+          from: "banks",
+          localField: "bankId",
+          foreignField: "_id",
+          as: "bank",
+        }
+      },
+      {
+        $unwind: {
+          path: "$bank",
+          preserveNullAndEmptyArrays: true,
+        }
+      },
       {
         $match: filter,
       },
@@ -271,21 +286,6 @@ export const getAllTransaction = async(req, res, next) => {
             },
             {
               $limit: pageSize
-            },
-            // Join bank collection
-            {
-              $lookup: {
-                from: "banks",
-                localField: "bankId",
-                foreignField: "_id",
-                as: "bank",
-              },
-            },
-            {
-              $unwind: {
-                path: "$bank",
-                preserveNullAndEmptyArrays: true
-              }
             },
             {
               $project: {
