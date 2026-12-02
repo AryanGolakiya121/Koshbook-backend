@@ -420,19 +420,25 @@ export const deleteTransaction = async(req, res, next) => {
 
 export const lockTransaction = async(req, res, next) => {
   try {
-    const { transactionId } = req.body;
+    const { transactionId, transactionIds } = req.body;
 
-    if (!transactionId) {
-      throw new ApiError(HTTP_STATUS.BAD_REQUEST, "Transaction id is required to lock the transaction");
+    if (!transactionIds || !Array.isArray(transactionIds) || transactionIds.length === 0) {
+      throw new ApiError(HTTP_STATUS.BAD_REQUEST, "Transaction ids are required to lock the transactions");
     }
 
-    if(!mongoose.Types.ObjectId.isValid(transactionId)) {
-      throw new ApiError(HTTP_STATUS.BAD_REQUEST, "Transaction id is not valid");
+    // Validate ObjectIds
+    const inValidIds = transactionIds.filter((id) => typeof id !== "string" || !mongoose.Types.ObjectId.isValid(id));
+
+    if (inValidIds.length > 0) {
+      throw new ApiError(HTTP_STATUS.BAD_REQUEST, "One or more transaction IDs are invalid");
     }
 
-    const transaction = await Transaction.findOneAndUpdate(
+    // Remove duplicate IDs
+    const uniqueIds = [...new Set(transactionIds)]
+
+    const transactions = await Transaction.updateMany(
       {
-        _id: transactionId,
+        _id: { $in: uniqueIds },
         isLocked: false,
         isDeleted: false
       },
@@ -445,11 +451,19 @@ export const lockTransaction = async(req, res, next) => {
       // }
     )
 
-    if (!transaction) {
+
+    const data = {
+      requestedCount: uniqueIds.length,
+      matchedCount: transactions.matchedCount,
+      modifiedCount: transactions.modifiedCount,
+      skippedCount: uniqueIds.length - transactions.matchedCount
+    }
+
+    if (!transactions.matchedCount === 0) {
       throw new ApiError(HTTP_STATUS.NOT_FOUND, "Transaction not found, deleted or already locked");
     }
 
-    return ApiResponse(res, HTTP_STATUS.OK, "Transaction locked successfully",)
+    return ApiResponse(res, HTTP_STATUS.OK, "Transactions locked successfully",)
   } catch (error) {
     console.log("Error while locking the transaction:",error)
     next(error);
@@ -459,17 +473,23 @@ export const lockTransaction = async(req, res, next) => {
 export const unlockTransaction = async(req, res, next) => {
   try {
   
-    const { password, transactionId } = req.body;
+    const { password, transactionId, transactionIds } = req.body;
 
     const adminId = req.admin._id;
 
-    if (!transactionId) {
-      throw new ApiError(HTTP_STATUS.BAD_REQUEST, "Transaction id is required to unlock the transaction");
+    if (!transactionIds || !Array.isArray(transactionIds) || transactionIds.length === 0) {
+      throw new ApiError(HTTP_STATUS.BAD_REQUEST, "Transaction ids are required to unlock the transactions");
     }
-    
-    if(!mongoose.Types.ObjectId.isValid(transactionId)) {
-      throw new ApiError(HTTP_STATUS.BAD_REQUEST, "Transaction id is not valid");
+
+    // Validate ObjectIds
+    const inValidIds = transactionIds.filter((id) => typeof id !== "string" || !mongoose.Types.ObjectId.isValid(id));
+
+    if (inValidIds.length > 0) {
+      throw new ApiError(HTTP_STATUS.BAD_REQUEST, "One or more transaction IDs are invalid");
     }
+
+    // Remove duplicate IDs
+    const uniqueIds = [...new Set(transactionIds)]
 
     if (!password) {
       throw new ApiError(HTTP_STATUS.BAD_REQUEST, "Password is required to unlock the transaction");
@@ -488,9 +508,9 @@ export const unlockTransaction = async(req, res, next) => {
     }
 
     // Unlock only an active, locked transaction
-    const tranaction = await Transaction.findOneAndUpdate(
+    const tranactions = await Transaction.updateMany(
       {
-        _id: transactionId,
+        _id: { $in: uniqueIds },
         isLocked: true,
         isDeleted: false
       },
@@ -503,15 +523,18 @@ export const unlockTransaction = async(req, res, next) => {
       // }
     );
 
-    // if (tranaction.isLocked === false) {
-    //   throw new ApiError(HTTP_STATUS.CONFLICT, "Transaction is already unlocked");
-    // } 
-
-    if (!tranaction) {
-      throw new ApiError(HTTP_STATUS.CONFLICT, "Transaction not found, deleted or already unlocked");
+    if (tranactions.matchedCount === 0) {
+      throw new ApiError(HTTP_STATUS.CONFLICT, "No eligible transactions found to unlock");
     }
 
-    return ApiResponse(res, HTTP_STATUS.OK, "Transaction unlocked successfully",)
+    const data = {
+      totalRequested: uniqueIds.length,
+      totalUnlocked: tranactions.modifiedCount,
+      totalMatched: tranactions.matchedCount,
+      totalSkipped: uniqueIds.length - tranactions.modifiedCount
+    }
+
+    return ApiResponse(res, HTTP_STATUS.OK, "Transactions unlocked successfully",)
   } catch (error) {
     console.log("Error while unlocking the transaction:",error);
     next(error);
